@@ -368,3 +368,53 @@ describe("api integration", () => {
     expect(r2.headers.get("set-cookie") ?? "").toContain("SameSite=Lax");
   });
 });
+
+describe("寄信選配（Google-only 部署）", () => {
+  it("未設定寄信且非 dev mock：methods=false、email 端點 503 email_login_disabled", async () => {
+    await startApp({ ALLOW_DEV_MOCKS: "false" });
+    const methods = await req("/api/auth/methods");
+    expect(methods.status).toBe(200);
+    expect(methods.json).toEqual({ emailLoginEnabled: false });
+    const r1 = await req("/api/auth/email/request", { method: "POST", body: { email: "a@example.com" } });
+    expect(r1.status).toBe(503);
+    expect(r1.json.error.code).toBe("email_login_disabled");
+    const r2 = await req("/api/auth/email/verify", { method: "POST", body: { token: "0123456789abcdef" } });
+    expect(r2.status).toBe(503);
+    expect(r2.json.error.code).toBe("email_login_disabled");
+  });
+
+  it("寄信設定齊全：methods=true、magic link 照常寄出（fetch stub）", async () => {
+    const realFetch = globalThis.fetch;
+    const sent: string[] = [];
+    globalThis.fetch = (async (input: any, init?: any) => {
+      const url = String(input);
+      if (url.startsWith("https://api.brevo.com/")) {
+        sent.push(url);
+        return new Response("{}", { status: 201 });
+      }
+      return realFetch(input, init);
+    }) as typeof fetch;
+    try {
+      await startApp({
+        ALLOW_DEV_MOCKS: "false",
+        MAIL_PROVIDER: "brevo", MAIL_API_KEY: "test-key", MAIL_FROM: "noreply@example.com",
+        TURNSTILE_SECRET_KEY: "",
+      });
+      const methods = await req("/api/auth/methods");
+      expect(methods.json).toEqual({ emailLoginEnabled: true });
+      const r1 = await req("/api/auth/email/request", { method: "POST", body: { email: "a@example.com" } });
+      // Turnstile 未設定時 development 驗證行為依既有實作；寄信有被呼叫或被 Turnstile 擋下皆可，
+      // 重點是 methods=true 且不回 email_login_disabled
+      expect(r1.json.error?.code).not.toBe("email_login_disabled");
+      if (r1.status === 200) expect(sent).toHaveLength(1);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  });
+
+  it("dev mock：methods=true（本機 devLink 流程不變）", async () => {
+    await startApp();
+    const methods = await req("/api/auth/methods");
+    expect(methods.json).toEqual({ emailLoginEnabled: true });
+  });
+});

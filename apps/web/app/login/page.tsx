@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import Turnstile, { turnstileEnabled } from "../../components/Turnstile";
-import { API_BASE, getMe, isNetworkError, requestEmailLink, type MeUser } from "../../lib/api";
+import { API_BASE, getAuthMethods, getMe, isNetworkError, requestEmailLink, type MeUser } from "../../lib/api";
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
@@ -13,11 +13,16 @@ export default function LoginPage() {
   const [devLink, setDevLink] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [user, setUser] = useState<MeUser | null>(null);
+  // null=查詢中；false=後端未設定寄信，只顯示 Google 登入。查詢失敗時保守顯示 Google。
+  const [emailEnabled, setEmailEnabled] = useState<boolean | null>(null);
 
   useEffect(() => {
     getMe()
       .then(setUser)
       .catch(() => setUser(null));
+    getAuthMethods()
+      .then((m) => setEmailEnabled(m.emailLoginEnabled))
+      .catch(() => setEmailEnabled(false));
   }, []);
 
   const submit = async (ev: React.FormEvent) => {
@@ -53,7 +58,9 @@ export default function LoginPage() {
   return (
     <div className="mx-auto w-full max-w-md">
       <h1 className="text-2xl font-bold text-white">登入</h1>
-      <p className="mt-2 text-sm text-slate-400">不用記密碼：用 Email 登入連結或 Google 帳號即可。</p>
+      <p className="mt-2 text-sm text-slate-400">
+        {emailEnabled ? "不用記密碼：用 Email 登入連結或 Google 帳號即可。" : "不用記密碼：用 Google 帳號即可登入。"}
+      </p>
 
       {user ? (
         <section className="mt-6 rounded-2xl border border-line bg-panel p-5">
@@ -69,6 +76,10 @@ export default function LoginPage() {
         </section>
       ) : (
         <section className="mt-6 rounded-2xl border border-line bg-panel p-5">
+          {emailEnabled === null ? (
+            <p className="text-sm text-slate-400">載入登入方式…</p>
+          ) : emailEnabled ? (
+            <>
           <form onSubmit={submit} className="space-y-4">
             <label className="block">
               <span className="mb-1 block text-sm text-slate-300">Email</span>
@@ -115,6 +126,10 @@ export default function LoginPage() {
             或
             <span className="h-px flex-1 bg-line" />
           </div>
+            </>
+          ) : (
+            <p className="mb-5 text-sm text-slate-400">目前僅支援 Google 登入</p>
+          )}
 
           <a
             href={`${API_BASE}/api/auth/google`}

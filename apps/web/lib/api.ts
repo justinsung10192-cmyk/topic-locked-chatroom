@@ -189,6 +189,12 @@ export interface EmailLinkResult {
   devLink: string | null;
 }
 
+/** 登入方式狀態：寄信未設定時後端回 emailLoginEnabled=false，前端隱藏 Email 表單。 */
+export async function getAuthMethods(): Promise<{ emailLoginEnabled: boolean }> {
+  const raw = await apiFetch<unknown>("/api/auth/methods");
+  return { emailLoginEnabled: asRecord(raw).emailLoginEnabled === true };
+}
+
 export async function requestEmailLink(email: string, turnstileToken?: string): Promise<EmailLinkResult> {
   const raw = await apiFetch<unknown>("/api/auth/email/request", {
     method: "POST",

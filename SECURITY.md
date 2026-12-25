@@ -45,9 +45,11 @@ Security by Design：所有判定在後端、AI 只輸出結構化評估值（�
   資料政策，或改用自架 OpenAI-compatible 端點。訊息送出前不含 IP/指紋/Email。
 
 ## 已知風險 / 待強化（上線前建議）
-1. **寄信 Adapter**：`MAIL_PROVIDER=brevo|resend` 走官方 https API（金鑰只放 header、永不 log、
+1. **寄信 Adapter（選配）**：`MAIL_PROVIDER=brevo|resend` 走官方 https API（金鑰只放 header、永不 log、
    錯誤訊息不含金鑰與登入連結、10 秒逾時）；`webhook` 模式 `SMTP_URL` 為 https 時 POST JSON。
-   `smtp://` 不實際寄出（雲端免費層封 outbound SMTP 埠）。正式部署建議驗證寄件網域 SPF/DKIM。
+   `smtp://` 不實際寄出（雲端免費層封 outbound SMTP 埠）。完全未設定寄信時 Email 登入停用
+   （端點回 503 `email_login_disabled`、不建 token），僅 Google 登入；半套寄信設定 production fail-fast，
+   避免假裝有寄信。正式部署建議驗證寄件網域 SPF/DKIM。
 2. **Redis JSON read-modify-write 非原子**：訊息/成員以 JSON 字串存取，高併發同房可能遺失更新；
    大規模上線前改 Lua 腳本或 list/hash 結構。
 3. **Session 為簽章 cookie、無伺服器端撤銷**：logout 只清 cookie；需要即時撤銷時改伺服器端 session 表。

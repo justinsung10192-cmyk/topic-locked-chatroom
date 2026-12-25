@@ -59,7 +59,7 @@ docker compose --profile full up --build
 
 開發模式（`NODE_ENV=development` 且 `ALLOW_DEV_MOCKS=true`）：無 AI key 時關鍵字走 TF/分詞降級
 （標記 degraded）；無 Turnstile secret 時人機驗證 mock 通過；Magic Link 回傳 `devLink`；
-Google 登入走 mock。**production 缺任一必要密鑰（DB/Redis/AI/Google/Turnstile/寄信）啟動即 fail-fast。**
+Google 登入走 mock。**production 缺任一必要密鑰（DB/Redis/AI/Google/Turnstile）啟動即 fail-fast；寄信選配，未設定時僅 Google 登入、半套設定 fail-fast。**
 
 測試與建置：
 
@@ -73,7 +73,10 @@ pnpm build                    # packages + api + worker + web
 
 必填：`SESSION_SECRET`、`IP_HMAC_SECRET`（>=32 字元）。
 production 另必填：`DATABASE_URL`、`REDIS_URL`、`AI_API_KEY`、`GOOGLE_CLIENT_ID/SECRET`、
-`TURNSTILE_SECRET_KEY`、寄信設定（`MAIL_PROVIDER=brevo|resend` + `MAIL_API_KEY`，或 `SMTP_URL` https webhook；雲端免費層常封 SMTP 埠，勿用 smtp://）。
+`TURNSTILE_SECRET_KEY`。寄信為**選配**：完全未設定時先只用 Google 登入（Email 登入端點回 503、
+登入頁只顯示 Google）；只要設定任一寄信變數就必須整組齊全
+（`MAIL_PROVIDER=brevo|resend` + `MAIL_API_KEY` + `MAIL_FROM`，或 `SMTP_URL` https webhook + `MAIL_FROM`；
+雲端免費層常封 SMTP 埠，勿用 smtp://），半套設定 fail-fast。
 常用：`WEB_ORIGIN`、`TRUSTED_PROXIES`（逗號分隔 IP/CIDR，未列者 X-Forwarded-For 一律忽略）、
 `AI_BASE_URL`（預設 `https://api.deepseek.com`）、`AI_MODEL`（預設 `deepseek-flash`）、`COOLDOWN_MINUTES`（預設 30）、
 `REVIEW_INTERVAL_MS`（預設 30000）、`REVIEW_WINDOW_MESSAGES`（預設 40）、
@@ -92,7 +95,7 @@ production 另必填：`DATABASE_URL`、`REDIS_URL`、`AI_API_KEY`、`GOOGLE_CLI
 - **Redis**：Upstash 等託管 Redis 免費層（需支援 Pub/Sub 與 Lua；注意連線數與指令數額度）。
 - **PostgreSQL**：Neon / Supabase 等託管 Postgres 免費層（僅存帳號/房間元資料/稽核摘要，量小）。
 - **AI**：DeepSeek API（付費但低價）或任何 OpenAI-compatible 免費/自架端點，改 `AI_BASE_URL/MODEL/KEY` 即可。
-- **Turnstile**：Cloudflare Turnstile 免費；**Email**：Brevo（可驗證單一寄件信箱）或 Resend（寄給他人需自有網域）的免費 https API，`MAIL_PROVIDER` 切換。
+- **Turnstile**：Cloudflare Turnstile 免費；**Email（選配）**：Brevo（可驗證單一寄件信箱）或 Resend（寄給他人需自有網域）的免費 https API，`MAIL_PROVIDER` 切換；未設定時先只用 Google 登入。
 
 跨網域部署注意：web 與 api 不同 site 時設 `COOKIE_SAME_SITE=none`（程式強制 Secure；
 預設 `lax` 適用同站/同網域子網域）；`WEB_ORIGIN` 必須設為 web 的公開 origin（CORS/Origin 白名單）。

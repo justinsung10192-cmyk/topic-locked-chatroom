@@ -6,7 +6,7 @@
 使用者瀏覽器 ── https ──> web（Vercel, *.vercel.app）
             └─ https/wss + session cookie（跨站）──> api+內嵌 Worker（Render 免費 web service, *.onrender.com）
 api ──> Redis（Upstash, rediss:// TLS）   api ──> PostgreSQL（Neon, sslmode=require）
-api ──> DeepSeek（或任何 OpenAI-compatible）/ Google OAuth / Turnstile / 寄信 API（Brevo/Resend）
+api ──> DeepSeek（或任何 OpenAI-compatible）/ Google OAuth / Turnstile / 寄信 API（選配，Brevo/Resend）
 ```
 
 > 免費額度與休眠策略為 **2026-12-25 查證**：Render 免費 web service 無需信用卡、
@@ -15,8 +15,12 @@ api ──> DeepSeek（或任何 OpenAI-compatible）/ Google OAuth / Turnstile 
 > 本文件不保證額度不變。
 
 > **production 紅線**：`DATABASE_URL`、`REDIS_URL`、`AI_API_KEY`、`GOOGLE_CLIENT_ID/SECRET`、
-> `TURNSTILE_SECRET_KEY` 與寄信設定（`MAIL_PROVIDER=brevo|resend` + `MAIL_API_KEY`，或 `SMTP_URL` https webhook）缺一，api 啟動即 fail-fast 拒絕啟動；
-> `ALLOW_DEV_MOCKS` 在 production 必須為 false。沒有 demo 後門，六組外部服務都要先備齊。
+> `TURNSTILE_SECRET_KEY` 缺一，api 啟動即 fail-fast 拒絕啟動；
+> `ALLOW_DEV_MOCKS` 在 production 必須為 false。沒有 demo 後門。
+> **寄信為選配**：完全未設定寄信時可先只用 Google 登入部署（Email 登入端點回 503
+> `email_login_disabled`，登入頁只顯示 Google 登入）；但只要設定了任一寄信變數，
+> 就必須整組齊全（`MAIL_PROVIDER=brevo|resend` + `MAIL_API_KEY` + `MAIL_FROM`，
+> 或 `SMTP_URL` https webhook + `MAIL_FROM`），半套設定同樣 fail-fast。
 
 ## 跨站 cookie 取捨（先讀）
 
@@ -38,7 +42,7 @@ api ──> DeepSeek（或任何 OpenAI-compatible）/ Google OAuth / Turnstile 
 | DeepSeek（或替代 LLM） | `AI_API_KEY` | 預設 `AI_BASE_URL=https://api.deepseek.com`、`AI_MODEL=deepseek-flash`；換供應商改這兩個值 |
 | Google Cloud Console | OAuth 用戶端 `GOOGLE_CLIENT_ID/SECRET` | 授權重新導向 URI 先填預計值，api 網址確定後回填（步驟 3） |
 | Cloudflare Turnstile | site key + secret key | 網域先加預計的 vercel.app 網域，web 網址確定後回填；localhost 可一併加方便本機測 |
-| 寄信服務（Brevo 或 Resend 二選一） | `MAIL_PROVIDER=brevo` 或 `resend` + `MAIL_API_KEY` + `MAIL_FROM` | Render 免費層封鎖 outbound SMTP 埠（25/465/587），必須走 https API。**Brevo** 免費可驗證單一寄件信箱當 `MAIL_FROM`，不用自有網域；**Resend** 免費未驗證網域只能寄給自己，寄給他人需自有網域並驗證 DNS。亦可 `MAIL_PROVIDER=webhook` + `SMTP_URL` https webhook（POST JSON `{to,from,subject,text}`） |
+| 寄信服務（**選配**，可之後再補） | `MAIL_PROVIDER=brevo` 或 `resend` + `MAIL_API_KEY` + `MAIL_FROM` | 先只用 Google 登入時整組留空即可。Render 免費層封鎖 outbound SMTP 埠（25/465/587），必須走 https API。**Brevo** 免費可驗證單一寄件信箱當 `MAIL_FROM`，不用自有網域；**Resend** 免費未驗證網域只能寄給自己，寄給他人需自有網域並驗證 DNS。亦可 `MAIL_PROVIDER=webhook` + `SMTP_URL` https webhook（POST JSON `{to,from,subject,text}`） |
 
 金鑰只填進各平台的環境變數設定，**不要寫進 repo、不要貼在聊天室**。
 
@@ -105,8 +109,8 @@ Render（api）：
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Google OAuth | 手填 |
 | `GOOGLE_REDIRECT_URI` | `https://<api>.onrender.com/api/auth/google/callback` | 手填 |
 | `TURNSTILE_SECRET_KEY` | Turnstile secret | 手填 |
-| `MAIL_PROVIDER` / `MAIL_API_KEY` / `MAIL_FROM` | `brevo` 或 `resend` / 寄信 API 金鑰 / 寄件者 | 手填 |
-| `SMTP_URL` | 僅 `MAIL_PROVIDER=webhook` 時填 https webhook | 手填 |
+| `MAIL_PROVIDER` / `MAIL_API_KEY` / `MAIL_FROM` | `brevo` 或 `resend` / 寄信 API 金鑰 / 寄件者 | **選填**：Google-only 部署整組留空；要開 Email 登入才填，且必須整組齊全 |
+| `SMTP_URL` | 僅 `MAIL_PROVIDER=webhook` 時填 https webhook | 選填，同上 |
 | `TRUSTED_PROXIES` | 留空或 Render 代理網段 | 手填，勿填 `0.0.0.0/0` |
 
 Vercel（web）：`NEXT_PUBLIC_API_URL`、`NEXT_PUBLIC_TURNSTILE_SITE_KEY`（見步驟 4）。
@@ -122,12 +126,22 @@ IP 風險關聯（換帳號繞冷卻）退化為以帳號+裝置指紋為主，�
 3. CORS 允許：從 web 網址開瀏覽器操作，登入後 `/api/me` 成功（cookie 跨站有送出）。
 4. CORS/Origin 拒絕：用 curl 帶假 Origin 打非 GET 端點應回 403：
    `curl -i -X POST https://<api>.onrender.com/api/rooms -H 'Origin: https://evil.example' -H 'content-type: application/json' -d '{}'`
-5. 登入：Email Magic Link 真的收到信、點連結回 web 且已登入；Google 登入完整走一遍。
+5. 登入：Google 登入完整走一遍。未設定寄信時登入頁應只顯示 Google 登入（「目前僅支援 Google 登入」），
+   `GET /api/auth/methods` 回 `{"emailLoginEnabled":false}`；已設定寄信時再驗 Email Magic Link 真的收到信、點連結回 web 且已登入。
 6. 建房：Turnstile 出現且通過、建公開房成功、關鍵字有生成（非 degraded）。
 7. 聊天：兩帳號進同一房，訊息即時互通（WebSocket）；貼外部連結被硬攔截不廣播；
    離題訊息出現警告徽章，約 30 秒後複查更新狀態。
 8. 儀表隔離：每人只看到自己的離題分數，公開列表與他人畫面不出現分數。
 9. 私人房：邀請碼/密碼正確可入、錯誤被拒、連續猜測觸發 429。
+
+## 之後補上寄信（開啟 Email 登入）
+
+1. 選一家寄信服務（Brevo 可驗證單一寄件信箱；Resend 寄給他人需自有網域），取得 API key。
+2. 在 Render 環境變數整組填入 `MAIL_PROVIDER=brevo|resend`、`MAIL_API_KEY`、`MAIL_FROM`
+   （或 webhook 模式的 `SMTP_URL` https + `MAIL_FROM`）。**整組一起填**：半套設定會 fail-fast 拒絕啟動。
+3. 重新部署 api（改環境變數後 Manual Deploy），驗 `GET /api/auth/methods` 回
+   `{"emailLoginEnabled":true}`，登入頁出現 Email 表單，再實際寄一封 Magic Link 驗收。
+4. 要再關閉 Email 登入：把寄信變數整組清空後重新部署即可（不要只清一半）。
 
 ## 免費層注意事項
 

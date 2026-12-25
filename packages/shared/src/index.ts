@@ -108,6 +108,7 @@ export const ERROR_CODES = {
   VALIDATION: "VALIDATION",
   ROOM_FULL: "ROOM_FULL",
   CHALLENGE_REQUIRED: "CHALLENGE_REQUIRED",
+  EMAIL_LOGIN_DISABLED: "email_login_disabled",
 } as const;
 
 /** Redis key 命名空間：所有 key 必須經此產生，禁止使用者輸入直接拼接未驗證段 */
@@ -224,9 +225,25 @@ export function authCookieOptions(env: Env): {
   };
 }
 
+export const devMocksAllowed = (env: Env) => env.NODE_ENV === "development" && env.ALLOW_DEV_MOCKS;
+
+/** 寄信是否已完整設定（可實際寄出 Magic Link）。 */
+export function mailConfigured(env: Env): boolean {
+  if (!env.MAIL_FROM.trim()) return false;
+  if (env.MAIL_PROVIDER === "brevo" || env.MAIL_PROVIDER === "resend") return Boolean(env.MAIL_API_KEY?.trim());
+  return Boolean(env.SMTP_URL?.startsWith("https://"));
+}
+
+/** Email 登入是否可用：寄信已設定，或 development mock（回 devLink 供本機測試）。 */
+export const emailLoginEnabled = (env: Env) => mailConfigured(env) || devMocksAllowed(env);
+
 /**
  * 啟動驗證：production 缺必要密鑰/基礎設施直接 fail-fast；
  * mock 僅 development 且 ALLOW_DEV_MOCKS=true。
+ * 寄信為選配：完全未設定時允許啟動（僅 Google 登入，Email 登入端點回 503）；
+ * 但只要設定了任一寄信變數（MAIL_PROVIDER 非預設、MAIL_API_KEY、SMTP_URL、
+ * 或非預設值的 MAIL_FROM），就必須整組齊全且合法，半套設定 fail-fast，
+ * 避免「以為有寄信、實際寄不出」的假象。
  */
 export function parseEnv(source: Record<string, string | undefined> = process.env): Env {
   const env = envSchema.parse(source);
@@ -237,13 +254,15 @@ export function parseEnv(source: Record<string, string | undefined> = process.en
     if (!env.AI_API_KEY) missing.push("AI_API_KEY");
     if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) missing.push("GOOGLE_CLIENT_ID/SECRET");
     if (!env.TURNSTILE_SECRET_KEY) missing.push("TURNSTILE_SECRET_KEY");
-    const mailReady = Boolean(env.SMTP_URL)
-      || ((env.MAIL_PROVIDER === "brevo" || env.MAIL_PROVIDER === "resend") && Boolean(env.MAIL_API_KEY));
-    if (!mailReady) missing.push("SMTP_URL or MAIL_PROVIDER(brevo|resend)+MAIL_API_KEY");
+    const set = (v: string | undefined) => Boolean(v?.trim());
+    const mailTouched = (set(source.MAIL_PROVIDER) && source.MAIL_PROVIDER !== "webhook")
+      || set(source.MAIL_API_KEY) || set(source.SMTP_URL)
+      || (set(source.MAIL_FROM) && source.MAIL_FROM !== "no-reply@example.com");
+    if (mailTouched && !mailConfigured(env)) {
+      missing.push("mail config incomplete: MAIL_PROVIDER(brevo|resend)+MAIL_API_KEY+MAIL_FROM or SMTP_URL(https webhook)+MAIL_FROM");
+    }
     if (env.ALLOW_DEV_MOCKS) missing.push("ALLOW_DEV_MOCKS must be false in production");
     if (missing.length) throw new Error(`Production env missing/invalid: ${missing.join(", ")}`);
   }
   return env;
 }
-
-export const devMocksAllowed = (env: Env) => env.NODE_ENV === "development" && env.ALLOW_DEV_MOCKS;

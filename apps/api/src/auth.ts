@@ -4,11 +4,13 @@
  * - session cookie：HttpOnly / Path=/，SameSite 由 COOKIE_SAME_SITE 決定（預設 Lax；
  *   跨站部署設 none 並強制 Secure，見 @tlc/shared authCookieOptions），payload 僅 uid+exp。
  * - dev mock（development + ALLOW_DEV_MOCKS）：email request 回 devLink、Google 直接建使用者登入。
+ * - 寄信選配：未設定寄信（且非 dev mock）時 Email 登入停用，端點回 503 email_login_disabled，
+ *   不建 token、不寄信；Google OAuth 不受影響。前端以 GET /api/auth/methods 查詢。
  */
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
-import { authCookieOptions, devMocksAllowed, emailAuthInput, ERROR_CODES, type Env } from "@tlc/shared";
+import { authCookieOptions, devMocksAllowed, emailAuthInput, emailLoginEnabled, ERROR_CODES, type Env } from "@tlc/shared";
 import { createLogger } from "@tlc/security";
 import type { AppContext } from "./context.js";
 import { apiError } from "./context.js";
@@ -115,7 +117,13 @@ async function findOrCreateByEmail(ctx: AppContext, email: string, displayName?:
 export function registerAuthRoutes(fastify: FastifyInstance, ctx: AppContext) {
   const { env } = ctx;
 
+  // 登入方式狀態（僅布林，不洩漏寄信設定細節）
+  fastify.get("/api/auth/methods", async () => ({ emailLoginEnabled: emailLoginEnabled(env) }));
+
   fastify.post("/api/auth/email/request", async (req, reply) => {
+    if (!emailLoginEnabled(env)) {
+      return reply.code(503).send(apiError(ERROR_CODES.EMAIL_LOGIN_DISABLED, "email login is disabled"));
+    }
     const parsed = emailAuthInput.safeParse(req.body ?? {});
     if (!parsed.success) return reply.code(400).send(apiError(ERROR_CODES.VALIDATION, "invalid email"));
     const { email, turnstileToken } = parsed.data;
@@ -146,6 +154,9 @@ export function registerAuthRoutes(fastify: FastifyInstance, ctx: AppContext) {
   });
 
   const verifyHandler = async (req: FastifyRequest, reply: FastifyReply) => {
+    if (!emailLoginEnabled(env)) {
+      return reply.code(503).send(apiError(ERROR_CODES.EMAIL_LOGIN_DISABLED, "email login is disabled"));
+    }
     const source = (req.method === "GET" ? req.query : req.body) as Record<string, unknown> | undefined;
     const parsed = z.object({ token: z.string().min(10).max(512) }).safeParse(source ?? {});
     if (!parsed.success) return reply.code(400).send(apiError(ERROR_CODES.VALIDATION, "missing token"));

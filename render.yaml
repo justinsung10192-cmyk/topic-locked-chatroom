@@ -61,8 +61,10 @@ services:
         sync: false
       - key: TURNSTILE_SECRET_KEY
         sync: false
-      # 寄信：MAIL_PROVIDER=brevo|resend + MAIL_API_KEY（https API，Render 免費封 SMTP 埠）；
-      # 或 MAIL_PROVIDER=webhook + SMTP_URL=https webhook。二擇一，見 DEPLOY.md。
+      # 寄信（選配）：先只用 Google 登入時以下四個全部留空即可，api 照常啟動、
+      # Email 登入停用（503）。要開 Email 登入時整組填齊：MAIL_PROVIDER=brevo|resend
+      # + MAIL_API_KEY + MAIL_FROM（https API，Render 免費封 SMTP 埠），或
+      # MAIL_PROVIDER=webhook + SMTP_URL=https webhook + MAIL_FROM。半套設定會 fail-fast。見 DEPLOY.md。
       - key: MAIL_PROVIDER
         sync: false
       - key: MAIL_API_KEY
