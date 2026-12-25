@@ -1,0 +1,73 @@
+# Render Blueprint：api（Fastify + Socket.io）+ 內嵌 30 秒複查 Worker。
+# 部署步驟與環境變數說明見 DEPLOY.md。此檔不含任何真實密鑰：
+# sync: false 的變數在 Render Dashboard 建立 Blueprint 時手填。
+# 免費額度/休眠策略為 2026-12-25 查證，部署前請再確認 Render 官方頁面。
+services:
+  - type: web
+    name: topic-locked-chatroom-api
+    runtime: node
+    plan: free
+    region: singapore
+    # pnpm monorepo：先裝全部 workspace 依賴（含 devDependencies，build 需要 tsc），
+    # 再依序 build packages → api。NODE_ENV=production 時 pnpm 預設略過 devDeps，
+    # 故 install 必須加 --prod=false。
+    buildCommand: >-
+      corepack enable &&
+      pnpm install --frozen-lockfile --prod=false &&
+      pnpm -r --filter './packages/*' build &&
+      pnpm --filter @tlc/api build
+    # Render 以 PORT 環境變數注入監聽埠，apps/api 已讀 process.env.PORT（預設 4000）。
+    startCommand: node apps/api/dist/index.js
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # 免費層只有一個 web service，Worker 內嵌在 api 程序跑 30 秒複查排程。
+      - key: WORKER_EMBEDDED
+        value: "true"
+      - key: ALLOW_DEV_MOCKS
+        value: "false"
+      # web 在 vercel.app、api 在 onrender.com，不同站，cookie 必須 SameSite=None
+      # （程式會強制 Secure）。日後改同網域子網域部署時改回 lax，見 DEPLOY.md。
+      - key: COOKIE_SAME_SITE
+        value: none
+      - key: AI_BASE_URL
+        value: https://api.deepseek.com/v1
+      - key: AI_MODEL
+        value: deepseek-chat
+      # 以下全部手填（sync: false），絕不把真實值寫進 repo。
+      # WEB_ORIGIN：web 上線後的公開 origin（https://<專案>.vercel.app），先填預計值，web 部署後回填。
+      - key: WEB_ORIGIN
+        sync: false
+      # Neon 連線字串（需含 sslmode=require，見 DEPLOY.md）。
+      - key: DATABASE_URL
+        sync: false
+      # Upstash Redis 連線字串（rediss://...，TLS）。
+      - key: REDIS_URL
+        sync: false
+      # 可用 generateValue 讓 Render 產生；>=32 字元。換值會讓既有 session 全部失效。
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: IP_HMAC_SECRET
+        generateValue: true
+      - key: AI_API_KEY
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      # https://<api 服務>.onrender.com/api/auth/google/callback
+      - key: GOOGLE_REDIRECT_URI
+        sync: false
+      - key: TURNSTILE_SECRET_KEY
+        sync: false
+      # 寄信 webhook（https://...）；smtp:// 目前不實際寄出，見 DEPLOY.md/SECURITY.md。
+      - key: SMTP_URL
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      # Render 在反向代理後：未設 TRUSTED_PROXIES 時 X-Forwarded-For 一律忽略，
+      # client IP 會是代理 IP，IP 風險關聯退化但不誤傷。確認 Render 代理網段後再填，
+      # 不要填 0.0.0.0/0（等於信任任何人偽造 X-Forwarded-For）。
+      - key: TRUSTED_PROXIES
+        sync: false

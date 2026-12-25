@@ -1,0 +1,63 @@
+# 本機一鍵啟動：docker compose up --build
+# 僅基礎設施：docker compose up postgres redis
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: tlc
+      POSTGRES_PASSWORD: tlc_dev_only
+      POSTGRES_DB: tlc
+    ports: ["5432:5432"]
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tlc"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  redis:
+    image: redis:7-alpine
+    ports: ["6379:6379"]
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: ["redisdata:/data"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  api:
+    build: { context: ., dockerfile: apps/api/Dockerfile }
+    profiles: ["full"]
+    environment:
+      NODE_ENV: development
+      PORT: "4000"
+      DATABASE_URL: postgres://tlc:tlc_dev_only@postgres:5432/tlc
+      REDIS_URL: redis://redis:6379
+      SESSION_SECRET: dev_only_change_me_32_chars_minimum!!
+      IP_HMAC_SECRET: dev_only_change_me_32_chars_minimum!!
+      WEB_ORIGIN: http://localhost:3000
+      ALLOW_DEV_MOCKS: "true"
+    ports: ["4000:4000"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+  worker:
+    build: { context: ., dockerfile: apps/worker/Dockerfile }
+    profiles: ["full"]
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgres://tlc:tlc_dev_only@postgres:5432/tlc
+      REDIS_URL: redis://redis:6379
+      SESSION_SECRET: dev_only_change_me_32_chars_minimum!!
+      IP_HMAC_SECRET: dev_only_change_me_32_chars_minimum!!
+      ALLOW_DEV_MOCKS: "true"
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+  web:
+    build: { context: ., dockerfile: apps/web/Dockerfile }
+    profiles: ["full"]
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:4000
+    ports: ["3000:3000"]
+    depends_on: [api]
+volumes: { pgdata: {}, redisdata: {} }

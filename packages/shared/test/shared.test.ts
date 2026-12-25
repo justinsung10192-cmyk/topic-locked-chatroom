@@ -1,0 +1,43 @@
+
+import { describe, it, expect } from "vitest";
+import { parseEnv, createRoomInput, meterChannel, REDIS_KEYS, authCookieOptions } from "../src/index.js";
+
+const base = { SESSION_SECRET: "x".repeat(32), IP_HMAC_SECRET: "y".repeat(32) };
+describe("env", () => {
+  it("development 可啟動", () => { expect(parseEnv({ ...base }).NODE_ENV).toBe("development"); });
+  it("production 缺密鑰 fail-fast", () => {
+    expect(() => parseEnv({ ...base, NODE_ENV: "production" })).toThrow(/Production env/);
+  });
+  it("production 禁止 dev mocks", () => {
+    expect(() => parseEnv({ ...base, NODE_ENV: "production", ALLOW_DEV_MOCKS: "true",
+      DATABASE_URL: "postgres://a", REDIS_URL: "redis://a", AI_API_KEY: "k",
+      GOOGLE_CLIENT_ID: "a", GOOGLE_CLIENT_SECRET: "b", TURNSTILE_SECRET_KEY: "c", SMTP_URL: "smtp://a" })).toThrow();
+  });
+});
+describe("cookie SameSite", () => {
+  it("預設 lax，development 不強制 Secure", () => {
+    const env = parseEnv({ ...base });
+    expect(env.COOKIE_SAME_SITE).toBe("lax");
+    expect(authCookieOptions(env)).toEqual({ httpOnly: true, secure: false, sameSite: "lax", path: "/" });
+  });
+  it("none 時強制 Secure（跨站部署）", () => {
+    const env = parseEnv({ ...base, COOKIE_SAME_SITE: "none" });
+    expect(authCookieOptions(env)).toEqual({ httpOnly: true, secure: true, sameSite: "none", path: "/" });
+  });
+  it("production 一律 Secure；非法值拒絕", () => {
+    const env = parseEnv({ ...base, NODE_ENV: "production", DATABASE_URL: "postgres://a",
+      REDIS_URL: "redis://a", AI_API_KEY: "k", GOOGLE_CLIENT_ID: "a", GOOGLE_CLIENT_SECRET: "b",
+      TURNSTILE_SECRET_KEY: "c", SMTP_URL: "https://a" });
+    expect(authCookieOptions(env).secure).toBe(true);
+    expect(() => parseEnv({ ...base, COOKIE_SAME_SITE: "sometimes" })).toThrow();
+  });
+});
+describe("schemas", () => {
+  it("建房僅主題/說明/公開私人/密碼，多餘欄位拒絕", () => {
+    expect(createRoomInput.parse({ topic: "棒球", description: "", visibility: "public" }).topic).toBe("棒球");
+    expect(() => createRoomInput.parse({ topic: "棒球", visibility: "public", keywords: ["x"] })).toThrow();
+    expect(() => createRoomInput.parse({ topic: "棒球", visibility: "public", strictness: 9 })).toThrow();
+  });
+  it("私有儀表頻道格式", () => { expect(meterChannel("u1", "r1")).toBe("user:u1:meter:r1"); });
+  it("redis key 消毒", () => { expect(REDIS_KEYS.roomMessages("a:*")).not.toContain("*"); });
+});
