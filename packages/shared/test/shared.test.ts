@@ -41,3 +41,22 @@ describe("schemas", () => {
   it("私有儀表頻道格式", () => { expect(meterChannel("u1", "r1")).toBe("user:u1:meter:r1"); });
   it("redis key 消毒", () => { expect(REDIS_KEYS.roomMessages("a:*")).not.toContain("*"); });
 });
+
+describe("mail env", () => {
+  const prod = { ...base, NODE_ENV: "production", DATABASE_URL: "postgres://a",
+    REDIS_URL: "redis://a", AI_API_KEY: "k", GOOGLE_CLIENT_ID: "a", GOOGLE_CLIENT_SECRET: "b",
+    TURNSTILE_SECRET_KEY: "c" };
+  it("production 缺寄信設定 fail-fast", () => {
+    expect(() => parseEnv({ ...prod })).toThrow(/MAIL_PROVIDER/);
+    expect(() => parseEnv({ ...prod, MAIL_PROVIDER: "brevo" })).toThrow(/MAIL_PROVIDER/);
+    expect(() => parseEnv({ ...prod, MAIL_PROVIDER: "webhook", MAIL_API_KEY: "k" })).toThrow(/MAIL_PROVIDER/);
+  });
+  it("production 有 MAIL_PROVIDER+MAIL_API_KEY 通過（免 SMTP_URL）", () => {
+    expect(parseEnv({ ...prod, MAIL_PROVIDER: "brevo", MAIL_API_KEY: "k" }).MAIL_PROVIDER).toBe("brevo");
+    expect(parseEnv({ ...prod, MAIL_PROVIDER: "resend", MAIL_API_KEY: "k" }).MAIL_PROVIDER).toBe("resend");
+  });
+  it("預設 webhook；非法 provider 拒絕", () => {
+    expect(parseEnv({ ...base }).MAIL_PROVIDER).toBe("webhook");
+    expect(() => parseEnv({ ...base, MAIL_PROVIDER: "sendgrid" })).toThrow();
+  });
+});

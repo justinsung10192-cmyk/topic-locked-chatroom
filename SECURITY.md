@@ -45,8 +45,9 @@ Security by Design：所有判定在後端、AI 只輸出結構化評估值（�
   資料政策，或改用自架 OpenAI-compatible 端點。訊息送出前不含 IP/指紋/Email。
 
 ## 已知風險 / 待強化（上線前建議）
-1. **寄信 Adapter**：`SMTP_URL` 為 https 時走 webhook POST；`smtp://` 形式目前只寫脫敏摘要 log、
-   不實際寄出。正式部署請用 https 寄信 webhook，或接上 SMTP client（如 nodemailer）並驗證 SPF/DKIM。
+1. **寄信 Adapter**：`MAIL_PROVIDER=brevo|resend` 走官方 https API（金鑰只放 header、永不 log、
+   錯誤訊息不含金鑰與登入連結、10 秒逾時）；`webhook` 模式 `SMTP_URL` 為 https 時 POST JSON。
+   `smtp://` 不實際寄出（雲端免費層封 outbound SMTP 埠）。正式部署建議驗證寄件網域 SPF/DKIM。
 2. **Redis JSON read-modify-write 非原子**：訊息/成員以 JSON 字串存取，高併發同房可能遺失更新；
    大規模上線前改 Lua 腳本或 list/hash 結構。
 3. **Session 為簽章 cookie、無伺服器端撤銷**：logout 只清 cookie；需要即時撤銷時改伺服器端 session 表。
@@ -55,7 +56,7 @@ Security by Design：所有判定在後端、AI 只輸出結構化評估值（�
 5. 限流/上限數字（建房 5/hr 等）為自訂預設，依實際流量調整。
 6. Docker 映像與 Postgres/Redis 真實連線未在本機驗證（開發環境無 Docker），
    整合測試以 in-memory adapter 覆蓋同一介面；部署前請以 docker compose 實跑一次。
-7. 真實金鑰（DeepSeek/Google/Turnstile/SMTP）未驗證：AI 關鍵字/複查品質、各家
+7. 真實金鑰（DeepSeek/Google/Turnstile/寄信 API）未驗證：AI 關鍵字/複查品質、各家
    `response_format: json_object` 相容性、OAuth 流程需以真實憑證測試。
 8. 建議上線前：滲透測試、依賴漏洞掃描（pnpm audit）、Redis/Postgres 備份與 TLS、
    監控告警（/metrics 已提供攔截數/AI 失敗率/佇列長度）。

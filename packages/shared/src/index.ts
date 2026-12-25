@@ -187,6 +187,9 @@ export const envSchema = z.object({
   GOOGLE_REDIRECT_URI: z.string().url().optional(),
   TURNSTILE_SECRET_KEY: z.string().optional(),
   SMTP_URL: z.string().optional(),
+  /** 寄信服務：webhook=SMTP_URL https webhook（相容舊設定）；brevo/resend=官方 https API + MAIL_API_KEY */
+  MAIL_PROVIDER: z.enum(["webhook", "brevo", "resend"]).default("webhook"),
+  MAIL_API_KEY: z.string().optional(),
   MAIL_FROM: z.string().default("no-reply@example.com"),
   COOLDOWN_MINUTES: z.coerce.number().positive().default(30),
   REVIEW_INTERVAL_MS: z.coerce.number().int().positive().default(30000),
@@ -234,7 +237,9 @@ export function parseEnv(source: Record<string, string | undefined> = process.en
     if (!env.AI_API_KEY) missing.push("AI_API_KEY");
     if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) missing.push("GOOGLE_CLIENT_ID/SECRET");
     if (!env.TURNSTILE_SECRET_KEY) missing.push("TURNSTILE_SECRET_KEY");
-    if (!env.SMTP_URL) missing.push("SMTP_URL");
+    const mailReady = Boolean(env.SMTP_URL)
+      || ((env.MAIL_PROVIDER === "brevo" || env.MAIL_PROVIDER === "resend") && Boolean(env.MAIL_API_KEY));
+    if (!mailReady) missing.push("SMTP_URL or MAIL_PROVIDER(brevo|resend)+MAIL_API_KEY");
     if (env.ALLOW_DEV_MOCKS) missing.push("ALLOW_DEV_MOCKS must be false in production");
     if (missing.length) throw new Error(`Production env missing/invalid: ${missing.join(", ")}`);
   }

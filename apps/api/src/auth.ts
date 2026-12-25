@@ -63,25 +63,40 @@ export function setSessionCookie(reply: FastifyReply, userId: string, ctx: AppCo
 const publicUser = (u: UserRecord) => ({ id: u.id, email: u.email, displayName: u.displayName });
 
 /**
- * 寄信 Adapter（不加 nodemailer 依賴）：
- * - SMTP_URL 為 https:// 時視為寄信 webhook，POST JSON {to, from, subject, text}。
- * - 其他（smtp:// 等）目前只寫脫敏摘要 log，不寄出——正式部署請改用 https webhook
- *   或後續接 SMTP client（已知疑慮，見回報）。
- * 永不 log 完整連結/token。
+ * 寄信 Adapter（走 https API，不加 nodemailer 依賴；雲端免費層常封 outbound SMTP 埠）：
+ * - MAIL_PROVIDER=brevo：POST api.brevo.com/v3/smtp/email，header api-key。
+ * - MAIL_PROVIDER=resend：POST api.resend.com/emails，header Authorization: Bearer。
+ * - MAIL_PROVIDER=webhook（預設，相容舊設定）：SMTP_URL 為 https:// 時 POST JSON {to, from, subject, text}。
+ * - 未設定寄信（development）：只寫脫敏摘要 log，不寄出。
+ * 永不 log 金鑰/token/完整連結；錯誤訊息只含 provider 與 HTTP 狀態。
  */
 export async function sendMagicLink(ctx: AppContext, email: string, link: string): Promise<void> {
-  const { SMTP_URL, MAIL_FROM } = ctx.env;
-  if (SMTP_URL && SMTP_URL.startsWith("https://")) {
-    const res = await fetch(SMTP_URL, {
+  const { SMTP_URL, MAIL_PROVIDER, MAIL_API_KEY, MAIL_FROM } = ctx.env;
+  const subject = "你的登入連結";
+  const text = `點此登入（15 分鐘內有效）：${link}`;
+  const post = async (url: string, headers: Record<string, string>, body: unknown) => {
+    const res = await fetch(url, {
       method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        to: email, from: MAIL_FROM,
-        subject: "你的登入連結",
-        text: `點此登入（15 分鐘內有效）：${link}`,
-      }),
+      headers: { "content-type": "application/json", ...headers },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(10_000),
     });
-    if (!res.ok) throw new Error(`mail webhook failed: ${res.status}`);
+    if (!res.ok) throw new Error(`mail provider ${MAIL_PROVIDER} failed: ${res.status}`);
+  };
+  if (MAIL_PROVIDER === "brevo" && MAIL_API_KEY) {
+    await post("https://api.brevo.com/v3/smtp/email",
+      { "api-key": MAIL_API_KEY },
+      { sender: { email: MAIL_FROM }, to: [{ email }], subject, textContent: text });
+    return;
+  }
+  if (MAIL_PROVIDER === "resend" && MAIL_API_KEY) {
+    await post("https://api.resend.com/emails",
+      { authorization: `Bearer ${MAIL_API_KEY}` },
+      { from: MAIL_FROM, to: [email], subject, text });
+    return;
+  }
+  if (SMTP_URL && SMTP_URL.startsWith("https://")) {
+    await post(SMTP_URL, {}, { to: email, from: MAIL_FROM, subject, text });
     return;
   }
   const masked = email.replace(/^(.).*(@.*)$/, "$1***$2");

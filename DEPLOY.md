@@ -6,7 +6,7 @@
 使用者瀏覽器 ── https ──> web（Vercel, *.vercel.app）
             └─ https/wss + session cookie（跨站）──> api+內嵌 Worker（Render 免費 web service, *.onrender.com）
 api ──> Redis（Upstash, rediss:// TLS）   api ──> PostgreSQL（Neon, sslmode=require）
-api ──> DeepSeek（或任何 OpenAI-compatible）/ Google OAuth / Turnstile / 寄信 webhook
+api ──> DeepSeek（或任何 OpenAI-compatible）/ Google OAuth / Turnstile / 寄信 API（Brevo/Resend）
 ```
 
 > 免費額度與休眠策略為 **2026-12-25 查證**：Render 免費 web service 無需信用卡、
@@ -15,7 +15,7 @@ api ──> DeepSeek（或任何 OpenAI-compatible）/ Google OAuth / Turnstile 
 > 本文件不保證額度不變。
 
 > **production 紅線**：`DATABASE_URL`、`REDIS_URL`、`AI_API_KEY`、`GOOGLE_CLIENT_ID/SECRET`、
-> `TURNSTILE_SECRET_KEY`、`SMTP_URL` 缺一，api 啟動即 fail-fast 拒絕啟動；
+> `TURNSTILE_SECRET_KEY` 與寄信設定（`MAIL_PROVIDER=brevo|resend` + `MAIL_API_KEY`，或 `SMTP_URL` https webhook）缺一，api 啟動即 fail-fast 拒絕啟動；
 > `ALLOW_DEV_MOCKS` 在 production 必須為 false。沒有 demo 後門，六組外部服務都要先備齊。
 
 ## 跨站 cookie 取捨（先讀）
@@ -38,7 +38,7 @@ api ──> DeepSeek（或任何 OpenAI-compatible）/ Google OAuth / Turnstile 
 | DeepSeek（或替代 LLM） | `AI_API_KEY` | OpenAI-compatible 即可，改 `AI_BASE_URL`/`AI_MODEL` |
 | Google Cloud Console | OAuth 用戶端 `GOOGLE_CLIENT_ID/SECRET` | 授權重新導向 URI 先填預計值，api 網址確定後回填（步驟 3） |
 | Cloudflare Turnstile | site key + secret key | 網域先加預計的 vercel.app 網域，web 網址確定後回填；localhost 可一併加方便本機測 |
-| 寄信服務 | `SMTP_URL`（**https webhook**）+ `MAIL_FROM` | 目前 Adapter 只支援 https webhook（POST JSON `{to,from,subject,text}`）；`smtp://` 不會實際寄出，見 SECURITY.md |
+| 寄信服務（Brevo 或 Resend 二選一） | `MAIL_PROVIDER=brevo` 或 `resend` + `MAIL_API_KEY` + `MAIL_FROM` | Render 免費層封鎖 outbound SMTP 埠（25/465/587），必須走 https API。**Brevo** 免費可驗證單一寄件信箱當 `MAIL_FROM`，不用自有網域；**Resend** 免費未驗證網域只能寄給自己，寄給他人需自有網域並驗證 DNS。亦可 `MAIL_PROVIDER=webhook` + `SMTP_URL` https webhook（POST JSON `{to,from,subject,text}`） |
 
 金鑰只填進各平台的環境變數設定，**不要寫進 repo、不要貼在聊天室**。
 
@@ -105,7 +105,8 @@ Render（api）：
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Google OAuth | 手填 |
 | `GOOGLE_REDIRECT_URI` | `https://<api>.onrender.com/api/auth/google/callback` | 手填 |
 | `TURNSTILE_SECRET_KEY` | Turnstile secret | 手填 |
-| `SMTP_URL` / `MAIL_FROM` | 寄信 https webhook / 寄件者 | 手填 |
+| `MAIL_PROVIDER` / `MAIL_API_KEY` / `MAIL_FROM` | `brevo` 或 `resend` / 寄信 API 金鑰 / 寄件者 | 手填 |
+| `SMTP_URL` | 僅 `MAIL_PROVIDER=webhook` 時填 https webhook | 手填 |
 | `TRUSTED_PROXIES` | 留空或 Render 代理網段 | 手填，勿填 `0.0.0.0/0` |
 
 Vercel（web）：`NEXT_PUBLIC_API_URL`、`NEXT_PUBLIC_TURNSTILE_SITE_KEY`（見步驟 4）。

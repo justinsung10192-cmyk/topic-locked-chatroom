@@ -61,7 +61,12 @@ services:
         sync: false
       - key: TURNSTILE_SECRET_KEY
         sync: false
-      # 寄信 webhook（https://...）；smtp:// 目前不實際寄出，見 DEPLOY.md/SECURITY.md。
+      # 寄信：MAIL_PROVIDER=brevo|resend + MAIL_API_KEY（https API，Render 免費封 SMTP 埠）；
+      # 或 MAIL_PROVIDER=webhook + SMTP_URL=https webhook。二擇一，見 DEPLOY.md。
+      - key: MAIL_PROVIDER
+        sync: false
+      - key: MAIL_API_KEY
+        sync: false
       - key: SMTP_URL
         sync: false
       - key: MAIL_FROM
