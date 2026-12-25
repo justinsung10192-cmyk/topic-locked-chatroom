@@ -11,11 +11,14 @@ services:
     # pnpm monorepo：先裝全部 workspace 依賴（含 devDependencies，build 需要 tsc），
     # 再依序 build packages → api。NODE_ENV=production 時 pnpm 預設略過 devDeps，
     # 故 install 必須加 --prod=false。
+    # 不要用 corepack enable：Render build 環境檔案系統唯讀（EROFS），corepack 寫
+    # /usr/lib/node_modules 會失敗（2026-12-25 首次部署實測 exit 1）；npm install -g
+    # 同樣寫全域目錄、有一樣的風險。改用 npx --yes pnpm@9.15.0（版本對齊
+    # package.json packageManager），只寫 npx 快取目錄，每次呼叫都要帶版本。
     buildCommand: >-
-      corepack enable &&
-      pnpm install --frozen-lockfile --prod=false &&
-      pnpm -r --filter './packages/*' build &&
-      pnpm --filter @tlc/api build
+      npx --yes pnpm@9.15.0 install --frozen-lockfile --prod=false &&
+      npx --yes pnpm@9.15.0 -r --filter './packages/*' build &&
+      npx --yes pnpm@9.15.0 --filter @tlc/api build
     # Render 以 PORT 環境變數注入監聽埠，apps/api 已讀 process.env.PORT（預設 4000）。
     startCommand: node apps/api/dist/index.js
     healthCheckPath: /healthz

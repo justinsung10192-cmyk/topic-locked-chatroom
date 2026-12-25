@@ -1,1 +1,1 @@
-{"$schema":"https://openapi.vercel.sh/vercel.json","buildCommand":"cd ../.. && pnpm --filter @tlc/shared build && pnpm --filter @tlc/web build","framework":"nextjs","installCommand":"cd ../.. && corepack enable && pnpm install --frozen-lockfile --prod=false"}
+{"$schema":"https://openapi.vercel.sh/vercel.json","buildCommand":"cd ../.. && npx --yes pnpm@9.15.0 --filter @tlc/shared build && npx --yes pnpm@9.15.0 --filter @tlc/web build","framework":"nextjs","installCommand":"cd ../.. && npx --yes pnpm@9.15.0 install --frozen-lockfile --prod=false"}

@@ -72,14 +72,19 @@ api ──> DeepSeek（或任何 OpenAI-compatible）/ Google OAuth / Turnstile 
 
 `render.yaml` 已處理：free plan、healthCheckPath `/healthz`、`WORKER_EMBEDDED=true`
 （免費層單一服務，30 秒複查 Worker 內嵌在 api 程序）、`COOKIE_SAME_SITE=none`、
-build 時 `pnpm install --prod=false`（production 環境 pnpm 預設略過 devDependencies，
-但 build 需要 tsc）後依序 build packages → api。監聽埠讀 Render 注入的 `PORT`，不用自己設。
+build 時 `npx --yes pnpm@9.15.0 install --frozen-lockfile --prod=false`（production 環境
+pnpm 預設略過 devDependencies，但 build 需要 tsc）後依序 build packages → api。
+**不要用 `corepack enable`**：Render build 環境檔案系統唯讀，corepack 寫全域目錄會
+EROFS 失敗（2026-12-25 首次部署實測）；`npm install -g` 有同樣風險。pnpm 一律用
+`npx --yes pnpm@9.15.0`（對齊 package.json 的 packageManager），每次呼叫都帶版本。
+監聽埠讀 Render 注入的 `PORT`，不用自己設。
 
 ## 步驟 4：Vercel（web）
 
 1. 在 Vercel import 同一個 GitHub repo，**Root Directory 設 `apps/web`**。
    `apps/web/vercel.json` 已寫好 install/build 指令（回 repo 根目錄裝 pnpm workspace、
-   先 build `@tlc/shared` 再 build web）；Root Directory 若設成 repo 根目錄，
+   先 build `@tlc/shared` 再 build web；同樣用 `npx --yes pnpm@9.15.0`、不用 corepack，
+   install 與 build 各自呼叫，不依賴 PATH 是否保留）；Root Directory 若設成 repo 根目錄，
    該檔不會生效，改在 Dashboard 手填相同指令。
 2. 環境變數（Production）：
    - `NEXT_PUBLIC_API_URL=https://<api>.onrender.com`（不加結尾斜線）
