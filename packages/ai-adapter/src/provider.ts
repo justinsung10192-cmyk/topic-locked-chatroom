@@ -119,6 +119,16 @@ export function createOpenAICompatibleProvider(opts: OpenAICompatibleProviderOpt
   if (!model) throw new LLMProviderError("LLM model is required", { code: "CONFIG" });
 
   const url = baseUrl.endsWith("/chat/completions") ? baseUrl : `${baseUrl}/chat/completions`;
+  // DeepSeek 現行模型（deepseek-flash）thinking 預設開啟：本系統只要結構化 JSON 評估，
+  // 關閉 thinking 可避免推理 token 成本/延遲與 temperature 被忽略。thinking 是
+  // DeepSeek 專屬參數，只對官方主機送出，其他 OpenAI-compatible 供應商 payload 不變。
+  const isDeepSeekOfficial = (() => {
+    try {
+      return new URL(baseUrl).hostname === "api.deepseek.com";
+    } catch {
+      return false;
+    }
+  })();
   const fetchFn = opts.fetchFn ?? fetch;
   const defaultTimeoutMs = Math.max(1, opts.timeoutMs ?? 15_000);
   const maxRetries = Math.max(0, Math.floor(opts.maxRetries ?? 2));
@@ -168,6 +178,7 @@ export function createOpenAICompatibleProvider(opts: OpenAICompatibleProviderOpt
             ],
             temperature: 0,
             response_format: { type: "json_object" },
+            ...(isDeepSeekOfficial ? { thinking: { type: "disabled" } } : {}),
           }),
           signal: controller.signal,
         }),
@@ -288,9 +299,9 @@ export function createProviderFromEnv(
   const apiKey = typeof env?.AI_API_KEY === "string" ? env.AI_API_KEY.trim() : "";
   if (!apiKey && !overrides.apiKey) return null;
   return createOpenAICompatibleProvider({
-    baseUrl: typeof env?.AI_BASE_URL === "string" && env.AI_BASE_URL.trim() ? env.AI_BASE_URL : "https://api.deepseek.com/v1",
+    baseUrl: typeof env?.AI_BASE_URL === "string" && env.AI_BASE_URL.trim() ? env.AI_BASE_URL : "https://api.deepseek.com",
     apiKey,
-    model: typeof env?.AI_MODEL === "string" && env.AI_MODEL.trim() ? env.AI_MODEL : "deepseek-chat",
+    model: typeof env?.AI_MODEL === "string" && env.AI_MODEL.trim() ? env.AI_MODEL : "deepseek-flash",
     timeoutMs: toPositiveInt(env?.AI_TIMEOUT_MS, 15_000),
     maxConcurrency: toPositiveInt(env?.AI_MAX_CONCURRENCY, 4),
     ...overrides,

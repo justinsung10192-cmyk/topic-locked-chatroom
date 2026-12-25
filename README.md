@@ -75,7 +75,7 @@ pnpm build                    # packages + api + worker + web
 production 另必填：`DATABASE_URL`、`REDIS_URL`、`AI_API_KEY`、`GOOGLE_CLIENT_ID/SECRET`、
 `TURNSTILE_SECRET_KEY`、寄信設定（`MAIL_PROVIDER=brevo|resend` + `MAIL_API_KEY`，或 `SMTP_URL` https webhook；雲端免費層常封 SMTP 埠，勿用 smtp://）。
 常用：`WEB_ORIGIN`、`TRUSTED_PROXIES`（逗號分隔 IP/CIDR，未列者 X-Forwarded-For 一律忽略）、
-`AI_BASE_URL`（預設 DeepSeek）、`AI_MODEL`、`COOLDOWN_MINUTES`（預設 30）、
+`AI_BASE_URL`（預設 `https://api.deepseek.com`）、`AI_MODEL`（預設 `deepseek-flash`）、`COOLDOWN_MINUTES`（預設 30）、
 `REVIEW_INTERVAL_MS`（預設 30000）、`REVIEW_WINDOW_MESSAGES`（預設 40）、
 `ROOM_IDLE_CLOSE_SEC`（預設 45）、`MAX_ROOM_MEMBERS`、`MAX_ACTIVE_ROOMS`、`COOKIE_SAME_SITE`（預設 lax，跨站 none）、
 前端 `NEXT_PUBLIC_API_URL`、`NEXT_PUBLIC_TURNSTILE_SITE_KEY`。

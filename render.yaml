@@ -32,9 +32,9 @@ services:
       - key: COOKIE_SAME_SITE
         value: none
       - key: AI_BASE_URL
-        value: https://api.deepseek.com/v1
+        value: https://api.deepseek.com
       - key: AI_MODEL
-        value: deepseek-chat
+        value: deepseek-flash
       # 以下全部手填（sync: false），絕不把真實值寫進 repo。
       # WEB_ORIGIN：web 上線後的公開 origin（https://<專案>.vercel.app），先填預計值，web 部署後回填。
       - key: WEB_ORIGIN

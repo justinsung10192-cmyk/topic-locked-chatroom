@@ -284,5 +284,23 @@ describe("createProviderFromEnv", () => {
     const [url, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("https://env.example.com/v1/chat/completions");
     expect(JSON.parse(init.body as string).model).toBe("env-model");
+    // 非 DeepSeek 官方主機不送 thinking 專屬參數
+    expect(JSON.parse(init.body as string)).not.toHaveProperty("thinking");
+  });
+
+  it("未設 AI_BASE_URL/AI_MODEL 時用 DeepSeek 現行預設並關閉 thinking", async () => {
+    const fetchFn = vi.fn(async () => okResponse("deepseek-default"));
+    const provider = createProviderFromEnv(
+      { AI_API_KEY: API_KEY },
+      { fetchFn: fetchFn as unknown as typeof fetch, sleepFn: noSleep },
+    );
+    expect(provider).not.toBeNull();
+    await expect(provider?.chat({ system: "s", user: "u" })).resolves.toBe("deepseek-default");
+    const [url, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://api.deepseek.com/chat/completions");
+    const body = JSON.parse(init.body as string);
+    expect(body.model).toBe("deepseek-flash");
+    expect(body.thinking).toEqual({ type: "disabled" });
+    expect(body.response_format).toEqual({ type: "json_object" });
   });
 });
